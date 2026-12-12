@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserStore } from '@/store/user-store';
-import { EXERCISES, defaultGoalValue, targetNow, type Exercise } from '@/constants/exercises';
+import { EXERCISES, defaultGoalValue, effectiveGoal, targetNow, type Exercise } from '@/constants/exercises';
 import { MinTouch, Radius, Spacing, Type, type PaletteColors } from '@/constants/theme';
 import { usePalette } from '@/hooks/use-palette';
 import { useCountUp } from '@/hooks/use-count-up';
@@ -126,11 +126,11 @@ export default function Goals() {
           {EXERCISES.map((exercise) => {
             const custom = customTargets[exercise.id];
             // Mirrors the dashboard: the stored commitment, else the default.
-            const target = custom ?? {
-              value: defaultGoalValue(exercise, targetAge, sex),
-              targetAge,
-              activityLevel,
-            };
+            const target = effectiveGoal(
+              exercise,
+              custom ?? { value: defaultGoalValue(exercise, targetAge, sex), targetAge, activityLevel },
+              sex
+            );
             const today = age !== null ? targetNow(exercise, target, age, sex) : null;
             return (
               <GoalRow

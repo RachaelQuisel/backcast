@@ -3,7 +3,15 @@ import { View, Text, Pressable, StyleSheet, ScrollView, TextInput } from 'react-
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserStore } from '@/store/user-store';
-import { EXERCISES, defaultGoalValue, minGoalValue, roadmapValue, targetNow } from '@/constants/exercises';
+import {
+  EXERCISES,
+  defaultGoalValue,
+  effectiveGoal,
+  isGoalStale,
+  minGoalValue,
+  roadmapValue,
+  targetNow,
+} from '@/constants/exercises';
 import { ExerciseMedia } from '@/components/exercise-media';
 
 export default function Dashboard() {
@@ -141,14 +149,19 @@ export default function Dashboard() {
           // The stored commitment (or the default shaped the same way) drives
           // required-now. If custom's stamp has drifted from the profile, the
           // card warns loudly instead of silently re-anchoring.
-          const target = custom ?? {
+          const saved = custom ?? {
             value: defaultGoalValue(exercise, targetAge, sex),
             targetAge,
             activityLevel,
           };
+          // A VO2 goal above what's realistic for its age is capped; show the
+          // capped value so the goal always matches today's target.
+          const target = effectiveGoal(exercise, saved, sex);
+          const isCapped = target.value !== saved.value;
           const isStale =
-            custom !== undefined &&
-            (custom.targetAge !== targetAge || custom.activityLevel !== activityLevel);
+            custom !== undefined && isGoalStale(exercise, custom, targetAge, activityLevel);
+          const showActivityStale =
+            exercise.id !== 'vo2max' && custom !== undefined && custom.activityLevel !== activityLevel;
           const currentTarget = targetNow(exercise, target, age, sex);
           const latestLog = latestLogs.get(exercise.id);
           const progress = latestLog ? (latestLog / currentTarget) * 100 : null;
@@ -194,7 +207,7 @@ export default function Dashboard() {
                   </Text>
                   <View style={styles.goalLabelRow}>
                     <Text style={styles.targetLabel}>
-                      At {target.targetAge}
+                      {isCapped ? `Realistic max at ${target.targetAge}` : `At ${target.targetAge}`}
                     </Text>
                     <Pressable
                       onPress={(e) => {
@@ -203,7 +216,7 @@ export default function Dashboard() {
                           setEditingExercise(null);
                         } else {
                           setEditingExercise(exercise.id);
-                          setEditValue(target.value.toFixed(0));
+                          setEditValue(saved.value.toFixed(0));
                         }
                       }}
                       hitSlop={8}
@@ -253,9 +266,9 @@ export default function Dashboard() {
               {isStale && custom && !isEditing && (
                 <Text style={styles.staleWarning}>
                   Set for age {custom.targetAge}
-                  {custom.activityLevel !== activityLevel ? ` (${custom.activityLevel})` : ''}
+                  {showActivityStale ? ` (${custom.activityLevel})` : ''}
                   {' · '}your current is age {targetAge}
-                  {custom.activityLevel !== activityLevel ? ` (${activityLevel})` : ''}
+                  {showActivityStale ? ` (${activityLevel})` : ''}
                   . Tap adjust to update.
                 </Text>
               )}
@@ -305,11 +318,15 @@ export default function Dashboard() {
             ))}
           </View>
           {activeExercises.map((exercise) => {
-            const target = customTargets[exercise.id] ?? {
-              value: defaultGoalValue(exercise, targetAge, sex),
-              targetAge,
-              activityLevel,
-            };
+            const target = effectiveGoal(
+              exercise,
+              customTargets[exercise.id] ?? {
+                value: defaultGoalValue(exercise, targetAge, sex),
+                targetAge,
+                activityLevel,
+              },
+              sex
+            );
             return (
               <View key={exercise.id} style={styles.decadeRow}>
                 <Text

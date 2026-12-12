@@ -24,7 +24,7 @@
  * (age - 15), the conservative end of that range.
  */
 
-import { vo2AtPercentile, vo2Percentile, type Vo2Sex } from './vo2-norms';
+import { vo2AtPercentile, vo2Percentile, vo2Range, type Vo2Sex } from './vo2-norms';
 
 export type ActivityLevel = 'active' | 'sedentary';
 
@@ -247,6 +247,33 @@ export function minGoalValue(exercise: Exercise, sex: Vo2Sex | null): number {
     return sex ? VO2_INDEPENDENCE_FLOOR[sex] : exercise.minTargetAt100;
   }
   return exercise.minTargetAt100;
+}
+
+/**
+ * The goal the math actually uses. A custom VO2 goal outside the realistic
+ * range for its goal age (5th-95th percentile) is capped to that range, so the
+ * displayed goal always matches today's target and the roadmap.
+ */
+export function effectiveGoal(exercise: Exercise, goal: Goal, sex: Vo2Sex | null): Goal {
+  if (exercise.id !== 'vo2max') return goal;
+  const { min, max } = vo2Range(goal.targetAge, sex);
+  const value = Math.min(max, Math.max(min, goal.value));
+  return value === goal.value ? goal : { ...goal, value };
+}
+
+/**
+ * Whether a saved custom goal was set under a different goal age or activity
+ * level than the profile has now. VO2 goals don't depend on activity level,
+ * so only a goal-age change makes them stale.
+ */
+export function isGoalStale(
+  exercise: Exercise,
+  custom: Goal,
+  targetAge: number,
+  activityLevel: ActivityLevel
+): boolean {
+  if (custom.targetAge !== targetAge) return true;
+  return exercise.id !== 'vo2max' && custom.activityLevel !== activityLevel;
 }
 
 /** Same percentile at `age` as the VO2 goal holds at its target age. */

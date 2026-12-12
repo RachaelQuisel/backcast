@@ -72,19 +72,27 @@ vercel.json            # build config for auto-deploy
 
 ## Math model
 
-Targets are stored at age 100 (`baseValueAt100` per exercise). The app compounds a per-decade retention factor based on the user's chosen activity level:
+The full model and its sources live in `src/constants/exercises.ts` and `src/constants/vo2-norms.ts`.
 
-| Activity level | Decline / decade | Retention factor | Source |
-|---|---|---|---|
-| Active        | 8%  | 0.92 | Fitzgerald 1997 (VO2 trained), Wroblewski 2011 (master's strength) |
-| Sedentary     | 13% | 0.87 | Pollock 1997 / population averages |
+**Goals.** Each exercise's goal is a value you commit to at your chosen goal age (70 to 100). You can override it per exercise; a custom goal is stamped with the goal age (and, for strength, the activity level) it was set under, and the dashboard flags it if those change.
 
-```
-target_at_age(age) = baseValueAt100 / retention ^ ((100 - age) / 10)
-backcast(now, target_age) = target_at_age(target_age) / retention ^ ((target_age - now) / 10)
-```
+**Strength exercises** backcast along a decline curve that speeds up with age, from per-decade loss rates for adults who don't train:
 
-Users set their activity level during onboarding and can change it any time via the dashboard pill.
+| Age | Strength loss per decade |
+|---|---|
+| Under 30 | 0% |
+| 30–49 | 7.5% |
+| 50–69 | 13.5% |
+| 70+ | 30% |
+
+Choosing "active" evaluates the same curve 15 years younger, the documented effect of strength training 2 to 3 times a week. Today's target is the goal divided by the strength you'd keep between now and your goal age (`backcast()`).
+
+**VO2 max** doesn't use that curve. It keeps your percentile instead, using the FRIEND Registry's VO2 max percentiles by age and sex (Kaminsky et al. 2015):
+- The default goal is the 75th percentile for your age and sex at your goal age.
+- Today's target is the same percentile for your age and sex today.
+- Values are interpolated between decades and limited to the 5th–95th percentile, so no target exceeds what people actually reach. A custom goal outside that range is capped, and the dashboard says so.
+- The data covers ages 20 to 79. Younger and older ages use the nearest decade.
+- Activity level doesn't affect VO2 max targets.
 
 ## Useful commands
 

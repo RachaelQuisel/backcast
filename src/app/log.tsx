@@ -11,7 +11,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserStore } from '@/store/user-store';
-import { EXERCISES, defaultGoalValue, targetNow } from '@/constants/exercises';
+import { EXERCISES, defaultGoalValue, effectiveGoal, targetNow } from '@/constants/exercises';
 import { ExerciseMedia } from '@/components/exercise-media';
 
 export default function Log() {
@@ -24,11 +24,15 @@ export default function Log() {
   const exercise = EXERCISES.find((e) => e.id === exerciseId);
   if (!exercise || !age) return null;
 
-  const target = customTargets[exercise.id] ?? {
-    value: defaultGoalValue(exercise, targetAge, sex),
-    targetAge,
-    activityLevel,
-  };
+  const target = effectiveGoal(
+    exercise,
+    customTargets[exercise.id] ?? {
+      value: defaultGoalValue(exercise, targetAge, sex),
+      targetAge,
+      activityLevel,
+    },
+    sex
+  );
   const currentTarget = targetNow(exercise, target, age, sex);
 
   // Previous logs for this exercise

@@ -61,30 +61,37 @@ function interp(x: number, xs: readonly number[], ys: readonly number[]): number
   return ys[i - 1] + t * (ys[i] - ys[i - 1]);
 }
 
-/** The percentile row for one sex at any age, interpolated between decades. */
-function rowAtAge(age: number, sex: Vo2Sex): number[] {
-  const table = FRIEND_2015[sex];
-  return PERCENTILES.map((_, col) =>
-    interp(age, DECADE_MIDPOINTS, table.map((row) => row[col]))
-  );
+/**
+ * The percentile row at any age, interpolated between decades. Sex unknown
+ * (null) uses the average of the men's and women's rows, so value-to-percentile
+ * and percentile-to-value stay exact inverses of each other.
+ */
+function rowAtAge(age: number, sex: Vo2Sex | null): number[] {
+  const rowFor = (s: Vo2Sex) =>
+    PERCENTILES.map((_, col) =>
+      interp(age, DECADE_MIDPOINTS, FRIEND_2015[s].map((row) => row[col]))
+    );
+  if (sex) return rowFor(sex);
+  const men = rowFor('male');
+  const women = rowFor('female');
+  return men.map((v, i) => (v + women[i]) / 2);
 }
 
 /**
  * VO2 max at a given percentile for an age and sex. Percentiles are clamped
  * to the table's 5th-95th range, which keeps every target realistic.
- * Sex unknown (null) averages the men's and women's values.
  */
 export function vo2AtPercentile(age: number, sex: Vo2Sex | null, percentile: number): number {
-  if (sex === null) {
-    return (vo2AtPercentile(age, 'male', percentile) + vo2AtPercentile(age, 'female', percentile)) / 2;
-  }
   return interp(percentile, PERCENTILES, rowAtAge(age, sex));
 }
 
 /** The percentile a VO2 max value sits at for an age and sex (clamped 5-95). */
 export function vo2Percentile(value: number, age: number, sex: Vo2Sex | null): number {
-  if (sex === null) {
-    return (vo2Percentile(value, age, 'male') + vo2Percentile(value, age, 'female')) / 2;
-  }
   return interp(value, rowAtAge(age, sex), PERCENTILES);
+}
+
+/** The realistic range of VO2 values at an age: the 5th to 95th percentile. */
+export function vo2Range(age: number, sex: Vo2Sex | null): { min: number; max: number } {
+  const row = rowAtAge(age, sex);
+  return { min: row[0], max: row[row.length - 1] };
 }

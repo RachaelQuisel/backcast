@@ -105,9 +105,10 @@ export default function About() {
           </Text>
           <Text style={styles.body}>
             VO2 max works differently. Aerobic fitness doesn't decline like strength, so the app
-            doesn't run it through this curve. Your VO2 max goal is to be in the top 25% for your
-            age and sex at your goal age, and today's target is the top 25% for your age and sex
-            today. These come from real treadmill tests of more than 7,000 adults (the FRIEND
+            doesn't run it through this curve. The default VO2 max goal is to be in the top 25% for
+            your age and sex at your goal age, and today's target is the top 25% for your age and
+            sex today. If you set your own goal, today's target keeps the same standing for your
+            age that your goal has at your goal age. These come from real treadmill tests of more than 7,000 adults (the FRIEND
             Registry, Kaminsky et al. 2015), so a target is never higher than people actually reach.
           </Text>
         </View>
