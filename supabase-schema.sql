@@ -82,3 +82,28 @@ create trigger profiles_updated_at
   before update on profiles
   for each row
   execute function update_updated_at();
+
+-- 5. Account deletion (App Store Review Guideline 5.1.1(v))
+-- Deletes the signed-in user's auth record. profiles and workout_logs both
+-- reference auth.users with "on delete cascade", so their rows go with it.
+-- security definer is needed because users cannot touch auth.users directly;
+-- the function only ever acts on auth.uid(), never on an id passed in.
+-- Anonymous users sign in with the "authenticated" role, so they can call it.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'Not signed in';
+  end if;
+  delete from auth.users where id = uid;
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

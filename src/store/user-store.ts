@@ -126,7 +126,12 @@ interface UserState {
   ) => void;
   addLog: (log: Omit<WorkoutLog, 'id'>) => void;
   completeOnboarding: () => void;
-  reset: () => void;
+  /**
+   * Permanently deletes the account on the server (profile and logs cascade),
+   * signs out, clears local state and starts a fresh anonymous session.
+   * Resolves with an error message instead of throwing, so the UI can show it.
+   */
+  deleteAccount: () => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 export const useUserStore = create<UserState>((set, get) => ({
@@ -361,8 +366,35 @@ export const useUserStore = create<UserState>((set, get) => ({
     }
   },
 
-  reset: () => {
+  deleteAccount: async () => {
+    if (!get().userId) {
+      return { ok: false, error: 'No account is signed in on this device.' };
+    }
+
+    try {
+      const { error } = await supabase.rpc('delete_my_account');
+      if (error) {
+        console.error('Delete account:', error.message);
+        return { ok: false, error: 'Your data could not be deleted. Please try again.' };
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      console.error('Delete account (exception):', message);
+      return { ok: false, error: 'Your data could not be deleted. Check your connection and try again.' };
+    }
+
+    // The server account is gone. Drop the local session only: a global
+    // sign-out would call the server for a user that no longer exists.
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      console.error('Sign out after delete:', message);
+    }
+
+    initPromise = null;
     set({
+      userId: null,
       age: null,
       sex: null,
       weight: null,
@@ -374,26 +406,8 @@ export const useUserStore = create<UserState>((set, get) => ({
       logs: [],
     });
 
-    const userId = get().userId;
-    if (userId) {
-      // Delete logs first, then profile
-      supabase
-        .from('workout_logs')
-        .delete()
-        .eq('user_id', userId)
-        .then(({ error }) => {
-          if (error) console.error('Reset logs:', error.message);
-          return supabase.from('profiles').delete().eq('id', userId);
-        })
-        .then(
-          ({ error }) => {
-            if (error) console.error('Reset profile:', error.message);
-          },
-          (err: unknown) => {
-            const message = err instanceof Error ? err.message : 'Unknown error';
-            console.error('Reset (exception):', message);
-          }
-        );
-    }
+    // Start over the same way a first launch does.
+    await get().initialize();
+    return { ok: true };
   },
 }));
