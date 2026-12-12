@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { supabase } from '@/lib/supabase';
+import { AUTH_STORAGE_KEY, authStorage, supabase } from '@/lib/supabase';
 import { ensureSession } from '@/lib/auth';
 import {
   ActivityLevel,
@@ -367,7 +367,8 @@ export const useUserStore = create<UserState>((set, get) => ({
   },
 
   deleteAccount: async () => {
-    if (!get().userId) {
+    const deletedId = get().userId;
+    if (!deletedId) {
       return { ok: false, error: 'No account is signed in on this device.' };
     }
 
@@ -385,11 +386,29 @@ export const useUserStore = create<UserState>((set, get) => ({
 
     // The server account is gone. Drop the local session only: a global
     // sign-out would call the server for a user that no longer exists.
+    // supabase-js keeps the stored session when its logout call fails with
+    // anything other than 401/403/404 (a dropped connection, a 5xx), so clear
+    // the stored session ourselves in that case.
+    let signOutFailed = false;
     try {
-      await supabase.auth.signOut({ scope: 'local' });
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) {
+        signOutFailed = true;
+        console.error('Sign out after delete:', error.message);
+      }
     } catch (err: unknown) {
+      signOutFailed = true;
       const message = err instanceof Error ? err.message : 'Unknown error';
-      console.error('Sign out after delete:', message);
+      console.error('Sign out after delete (exception):', message);
+    }
+    if (signOutFailed) {
+      try {
+        await authStorage.removeItem(AUTH_STORAGE_KEY);
+        await authStorage.removeItem(`${AUTH_STORAGE_KEY}-code-verifier`);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('Clear stored session (exception):', message);
+      }
     }
 
     initPromise = null;
@@ -408,6 +427,14 @@ export const useUserStore = create<UserState>((set, get) => ({
 
     // Start over the same way a first launch does.
     await get().initialize();
+
+    // Never report success while the device is still tied to the deleted account.
+    if (get().userId === deletedId) {
+      return {
+        ok: false,
+        error: 'Your data was deleted, but this device is still signed in to the old account. Close and reopen the app.',
+      };
+    }
     return { ok: true };
   },
 }));
