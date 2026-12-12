@@ -256,7 +256,12 @@ function vo2OnTrack(goal: Goal, age: number, sex: Vo2Sex | null): number {
 
 /** Today's target: what you need now to stay on track for `goal`. */
 export function targetNow(exercise: Exercise, goal: Goal, age: number, sex: Vo2Sex | null): number {
-  if (exercise.id === 'vo2max') return vo2OnTrack(goal, age, sex);
+  if (exercise.id === 'vo2max') {
+    // Past the goal age the commitment stands, same as backcast() for strength;
+    // otherwise the percentile curve would drop today's target below the goal.
+    if (age >= goal.targetAge) return goal.value;
+    return vo2OnTrack(goal, age, sex);
+  }
   return backcast(goal.value, age, goal.targetAge, goal.activityLevel);
 }
 
