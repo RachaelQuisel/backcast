@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, type ImageStyle, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, View, type ImageStyle, type StyleProp, type ViewStyle } from 'react-native';
 import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
 import { useIsFocused } from 'expo-router';
 import { EXERCISE_IMAGES, EXERCISE_VIDEOS } from '@/constants/exercise-images';
@@ -42,6 +42,11 @@ export function ExerciseMedia({ id, style, accessibilityLabel }: Props) {
  * its first frame instead of playing. It also pauses while its screen is not
  * the one in front (for example, the dashboard behind an open log screen),
  * so hidden videos don't keep decoding and draining battery.
+ *
+ * It plays inside its card and never goes fullscreen. Without `playsInline`,
+ * iPhone Safari opens any video fullscreen as soon as it starts playing, so
+ * the dashboard's videos popped up on every visit. Taps pass through to the
+ * card underneath, so tapping a card opens that exercise, not the video.
  */
 function ExerciseVideo({
   source,
@@ -68,13 +73,22 @@ function ExerciseVideo({
   }, [player, reduceMotion, focused]);
 
   return (
-    <VideoView
-      player={player}
-      style={style}
-      contentFit="cover"
-      nativeControls={false}
-      allowsPictureInPicture={false}
-      accessibilityLabel={accessibilityLabel}
-    />
+    <View style={[style, styles.noTouch]}>
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="cover"
+        nativeControls={false}
+        playsInline
+        fullscreenOptions={{ enable: false }}
+        allowsPictureInPicture={false}
+        accessibilityLabel={accessibilityLabel}
+      />
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // Clip the video to the card's rounded corners and let taps reach the card.
+  noTouch: { overflow: 'hidden', pointerEvents: 'none' },
+});
