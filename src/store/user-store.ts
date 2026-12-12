@@ -22,6 +22,11 @@ export interface CustomTarget {
 // so we don't create two anonymous users on first launch.
 let initPromise: Promise<void> | null = null;
 
+// Bumped when the account is deleted. An initialize() started under an older
+// generation must not write its (now deleted) profile or logs into the store,
+// even if its network responses arrive after the deletion.
+let sessionGeneration = 0;
+
 /** Swallow network/unexpected errors on fire-and-forget Supabase calls */
 function catchSync(label: string, promise: PromiseLike<{ error: { message: string } | null }>) {
   promise
@@ -152,12 +157,16 @@ export const useUserStore = create<UserState>((set, get) => ({
     if (get().userId && !get().isLoading) return;
     if (initPromise) return initPromise;
 
-    initPromise = (async () => {
+    const generation = sessionGeneration;
+    const isCurrent = () => generation === sessionGeneration;
+
+    let thisInit: Promise<void> | null = null;
+    thisInit = (async () => {
       set({ isLoading: true });
 
       try {
         const userId = await ensureSession();
-        if (!userId) return;
+        if (!userId || !isCurrent()) return;
 
         set({ userId });
 
@@ -167,6 +176,7 @@ export const useUserStore = create<UserState>((set, get) => ({
           .eq('id', userId)
           .maybeSingle();
 
+        if (!isCurrent()) return;
         if (profile) {
           const targetAge = profile.target_age ?? 80;
           const activityLevel =
@@ -200,6 +210,7 @@ export const useUserStore = create<UserState>((set, get) => ({
           .eq('user_id', userId)
           .order('logged_at', { ascending: false });
 
+        if (!isCurrent()) return;
         if (logs) {
           set({
             logs: logs.map((l) => ({
@@ -214,11 +225,14 @@ export const useUserStore = create<UserState>((set, get) => ({
         const message = error instanceof Error ? error.message : 'Unknown error';
         console.error('Initialize failed:', message);
       } finally {
-        set({ isLoading: false });
+        // A superseded run must not end the loading state or clear the
+        // promise of the run that replaced it.
+        if (isCurrent()) set({ isLoading: false });
         // Allow retry after failure; success is guarded by the userId check above.
-        initPromise = null;
+        if (initPromise === thisInit) initPromise = null;
       }
     })();
+    initPromise = thisInit;
 
     return initPromise;
   },
@@ -411,6 +425,8 @@ export const useUserStore = create<UserState>((set, get) => ({
       }
     }
 
+    // Abandon any initialize() still loading the deleted account's data.
+    sessionGeneration += 1;
     initPromise = null;
     set({
       userId: null,
