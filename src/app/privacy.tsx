@@ -93,9 +93,13 @@ export default function Privacy() {
           <Text style={styles.sectionTitle} accessibilityRole="header">Deleting your data</Text>
           <Text style={styles.body}>
             In the app, go to About and tap Delete my data. That permanently deletes your
-            account, your profile and every workout log. It can't be undone. You can also email{' '}
-            <Text style={styles.link} onPress={email}>{PRIVACY_CONTACT_EMAIL}</Text> and ask for
-            your data to be deleted.
+            account, your profile and every workout log. It can't be undone.
+          </Text>
+          <Text style={styles.body}>
+            If you can't use the app, email{' '}
+            <Text style={styles.link} onPress={email}>{PRIVACY_CONTACT_EMAIL}</Text> and include
+            your account ID, which is shown on the About page. Because accounts have no name or
+            email attached, the account ID is the only way to find yours.
           </Text>
         </View>
 

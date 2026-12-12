@@ -27,6 +27,8 @@ let initPromise: Promise<void> | null = null;
 // even if its network responses arrive after the deletion.
 let sessionGeneration = 0;
 
+const DELETE_TIMEOUT_MS = 20_000;
+
 /** Swallow network/unexpected errors on fire-and-forget Supabase calls */
 function catchSync(label: string, promise: PromiseLike<{ error: { message: string } | null }>) {
   promise
@@ -386,16 +388,28 @@ export const useUserStore = create<UserState>((set, get) => ({
       return { ok: false, error: 'No account is signed in on this device.' };
     }
 
+    // A stalled request must not leave the screen on "Deleting…" forever.
+    // Retrying after a timeout is safe: if the first request did delete the
+    // account, the second deletes nothing and succeeds.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DELETE_TIMEOUT_MS);
     try {
-      const { error } = await supabase.rpc('delete_my_account');
+      const { error } = await supabase.rpc('delete_my_account').abortSignal(controller.signal);
       if (error) {
         console.error('Delete account:', error.message);
-        return { ok: false, error: 'Your data could not be deleted. Please try again.' };
+        return {
+          ok: false,
+          error: controller.signal.aborted
+            ? 'Deleting took too long. Check your connection and try again.'
+            : 'Your data could not be deleted. Please try again.',
+        };
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       console.error('Delete account (exception):', message);
       return { ok: false, error: 'Your data could not be deleted. Check your connection and try again.' };
+    } finally {
+      clearTimeout(timer);
     }
 
     // The server account is gone. Drop the local session only: a global
@@ -444,7 +458,14 @@ export const useUserStore = create<UserState>((set, get) => ({
     // Start over the same way a first launch does.
     await get().initialize();
 
-    // Never report success while the device is still tied to the deleted account.
+    // Never report success while the device is still tied to the deleted
+    // account, or has no account at all (anonymous sign-in failed).
+    if (!get().userId) {
+      return {
+        ok: false,
+        error: 'Your data was deleted, but the app could not start a new account. Check your connection, then close and reopen the app.',
+      };
+    }
     if (get().userId === deletedId) {
       return {
         ok: false,

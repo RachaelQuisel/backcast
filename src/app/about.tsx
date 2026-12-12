@@ -43,6 +43,7 @@ export default function About() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const deleteAccount = useUserStore((s) => s.deleteAccount);
+  const userId = useUserStore((s) => s.userId);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -179,6 +180,11 @@ export default function About() {
             Backcast stores only what you enter: your age, sex, weight, goals and workout logs,
             tied to a random account ID with no name or email. No ads, no tracking.
           </Text>
+          {userId && (
+            <Text style={styles.body}>
+              Your account ID: <Text style={styles.accountId} selectable>{userId}</Text>
+            </Text>
+          )}
           <Pressable
             style={styles.sourceRow}
             onPress={() => router.push('/privacy')}
@@ -325,6 +331,11 @@ const styles = StyleSheet.create({
   sourceLink: {
     fontSize: 14,
     color: '#666',
+  },
+  accountId: {
+    color: '#FFFFFF',
+    fontFamily: 'monospace',
+    fontSize: 13,
   },
   deleteButton: {
     marginTop: 20,
