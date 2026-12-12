@@ -10,19 +10,23 @@ const SOURCES = [
   },
   {
     title: 'Fitzgerald et al. (1997) — VO2 max decline: 10%/decade sedentary, 5%/decade active',
-    url: 'https://pubmed.ncbi.nlm.nih.gov/9216960/',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/9216959/',
   },
   {
     title: 'Fleg et al. (2005) — Accelerated VO2 max decline with aging (Baltimore Longitudinal Study)',
-    url: 'https://pubmed.ncbi.nlm.nih.gov/16061756/',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/16043637/',
   },
   {
     title: 'Tanaka & Seals (2008) — Endurance exercise performance in master\'s athletes',
     url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2375571/',
   },
   {
+    title: 'Kaminsky et al. (2015) — VO2 max reference values by age and sex (FRIEND Registry, 7,783 treadmill tests)',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4919021/',
+  },
+  {
     title: 'Mandsager et al. (2018) — Cardiorespiratory fitness and mortality (122,007 patients)',
-    url: 'https://pubmed.ncbi.nlm.nih.gov/30349068/',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/30646252/',
   },
   {
     title: 'Peter Attia — Training for the Centenarian Decathlon',
@@ -98,6 +102,13 @@ export default function About() {
             shifting functional age back 15 to 20 years. Choosing "active" in this app applies
             that shift — your curve is computed as if you were 15 years younger. Change
             activity level any time and the math recalibrates.
+          </Text>
+          <Text style={styles.body}>
+            VO2 max works differently. Aerobic fitness doesn't decline like strength, so the app
+            doesn't run it through this curve. Your VO2 max goal is to be in the top 25% for your
+            age and sex at your goal age, and today's target is the top 25% for your age and sex
+            today. These come from real treadmill tests of more than 7,000 adults (the FRIEND
+            Registry, Kaminsky et al. 2015), so a target is never higher than people actually reach.
           </Text>
         </View>
 

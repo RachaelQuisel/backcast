@@ -24,6 +24,8 @@
  * (age - 15), the conservative end of that range.
  */
 
+import { vo2AtPercentile, vo2Percentile, type Vo2Sex } from './vo2-norms';
+
 export type ActivityLevel = 'active' | 'sedentary';
 
 /**
@@ -204,4 +206,62 @@ export function targetAtAge(
     return targetValue / declineFactor(age, targetAge, activityLevel);
   }
   return targetValue * declineFactor(targetAge, age, activityLevel);
+}
+
+/* -------------------------------------------------------------------------
+ * Targets for display. Screens call these instead of backcast()/targetAtAge()
+ * directly, so VO2 max can use its own rule.
+ *
+ * Strength exercises: backcast along the strength-decline curve (above).
+ * VO2 max: keep the same percentile for your age and sex (vo2-norms.ts).
+ * VO2 does not decline like strength; using the strength curve produced
+ * impossible targets (over 120 mL/kg/min) and ignored sex entirely.
+ * ---------------------------------------------------------------------- */
+
+/** Default VO2 goal: top 25% (75th percentile) for your age and sex at your goal age. */
+export const VO2_GOAL_PERCENTILE = 75;
+
+/**
+ * Lowest VO2 goal the app suggests: roughly the level needed to live
+ * independently in old age (about 18 mL/kg/min for men and 15 for women;
+ * Shephard RJ, Br J Sports Med 2009;43:342-346).
+ */
+const VO2_INDEPENDENCE_FLOOR: Record<Vo2Sex, number> = { male: 18, female: 15 };
+
+/** A goal as stored: a value committed to at a target age. */
+export interface Goal {
+  value: number;
+  targetAge: number;
+  activityLevel: ActivityLevel;
+}
+
+/** The default goal value for an exercise at a goal age. */
+export function defaultGoalValue(exercise: Exercise, targetAge: number, sex: Vo2Sex | null): number {
+  if (exercise.id === 'vo2max') return vo2AtPercentile(targetAge, sex, VO2_GOAL_PERCENTILE);
+  return exercise.baseValueAt100;
+}
+
+/** The lowest goal value the app suggests for an exercise. */
+export function minGoalValue(exercise: Exercise, sex: Vo2Sex | null): number {
+  if (exercise.id === 'vo2max') {
+    return sex ? VO2_INDEPENDENCE_FLOOR[sex] : exercise.minTargetAt100;
+  }
+  return exercise.minTargetAt100;
+}
+
+/** Same percentile at `age` as the VO2 goal holds at its target age. */
+function vo2OnTrack(goal: Goal, age: number, sex: Vo2Sex | null): number {
+  return vo2AtPercentile(age, sex, vo2Percentile(goal.value, goal.targetAge, sex));
+}
+
+/** Today's target: what you need now to stay on track for `goal`. */
+export function targetNow(exercise: Exercise, goal: Goal, age: number, sex: Vo2Sex | null): number {
+  if (exercise.id === 'vo2max') return vo2OnTrack(goal, age, sex);
+  return backcast(goal.value, age, goal.targetAge, goal.activityLevel);
+}
+
+/** A point on the roadmap: the value along your trajectory at any age. */
+export function roadmapValue(exercise: Exercise, goal: Goal, age: number, sex: Vo2Sex | null): number {
+  if (exercise.id === 'vo2max') return vo2OnTrack(goal, age, sex);
+  return targetAtAge(goal.value, age, goal.targetAge, goal.activityLevel);
 }

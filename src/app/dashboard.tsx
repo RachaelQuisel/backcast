@@ -3,7 +3,7 @@ import { View, Text, Pressable, StyleSheet, ScrollView, TextInput } from 'react-
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserStore } from '@/store/user-store';
-import { EXERCISES, backcast, targetAtAge } from '@/constants/exercises';
+import { EXERCISES, defaultGoalValue, minGoalValue, roadmapValue, targetNow } from '@/constants/exercises';
 import { ExerciseMedia } from '@/components/exercise-media';
 
 export default function Dashboard() {
@@ -11,6 +11,7 @@ export default function Dashboard() {
   const insets = useSafeAreaInsets();
   const {
     age,
+    sex,
     targetAge,
     activityLevel,
     selectedGoals,
@@ -141,14 +142,14 @@ export default function Dashboard() {
           // required-now. If custom's stamp has drifted from the profile, the
           // card warns loudly instead of silently re-anchoring.
           const target = custom ?? {
-            value: exercise.baseValueAt100,
+            value: defaultGoalValue(exercise, targetAge, sex),
             targetAge,
             activityLevel,
           };
           const isStale =
             custom !== undefined &&
             (custom.targetAge !== targetAge || custom.activityLevel !== activityLevel);
-          const currentTarget = backcast(target.value, age, target.targetAge, target.activityLevel);
+          const currentTarget = targetNow(exercise, target, age, sex);
           const latestLog = latestLogs.get(exercise.id);
           const progress = latestLog ? (latestLog / currentTarget) * 100 : null;
           const isEditing = editingExercise === exercise.id;
@@ -243,8 +244,8 @@ export default function Dashboard() {
                     </Pressable>
                   </View>
                   <Text style={styles.editHint}>
-                    Default: {exercise.baseValueAt100.toFixed(0)} ·
-                    Min: {exercise.minTargetAt100.toFixed(0)}
+                    Default: {defaultGoalValue(exercise, targetAge, sex).toFixed(0)} ·
+                    Min: {minGoalValue(exercise, sex).toFixed(0)}
                   </Text>
                 </View>
               )}
@@ -305,7 +306,7 @@ export default function Dashboard() {
           </View>
           {activeExercises.map((exercise) => {
             const target = customTargets[exercise.id] ?? {
-              value: exercise.baseValueAt100,
+              value: defaultGoalValue(exercise, targetAge, sex),
               targetAge,
               activityLevel,
             };
@@ -319,7 +320,7 @@ export default function Dashboard() {
                 </Text>
                 {generateDecadeAges(age, targetAge).map((a) => (
                   <Text key={a} style={[styles.decadeCell, styles.decadeValue]}>
-                    {targetAtAge(target.value, a, target.targetAge, target.activityLevel).toFixed(0)}
+                    {roadmapValue(exercise, target, a, sex).toFixed(0)}
                   </Text>
                 ))}
               </View>

@@ -11,25 +11,25 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserStore } from '@/store/user-store';
-import { EXERCISES, backcast } from '@/constants/exercises';
+import { EXERCISES, defaultGoalValue, targetNow } from '@/constants/exercises';
 import { ExerciseMedia } from '@/components/exercise-media';
 
 export default function Log() {
   const { exerciseId } = useLocalSearchParams<{ exerciseId: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { age, targetAge, activityLevel, addLog, logs, customTargets } = useUserStore();
+  const { age, sex, targetAge, activityLevel, addLog, logs, customTargets } = useUserStore();
   const [value, setValue] = useState('');
 
   const exercise = EXERCISES.find((e) => e.id === exerciseId);
   if (!exercise || !age) return null;
 
   const target = customTargets[exercise.id] ?? {
-    value: exercise.baseValueAt100,
+    value: defaultGoalValue(exercise, targetAge, sex),
     targetAge,
     activityLevel,
   };
-  const currentTarget = backcast(target.value, age, target.targetAge, target.activityLevel);
+  const currentTarget = targetNow(exercise, target, age, sex);
 
   // Previous logs for this exercise
   const previousLogs = logs
