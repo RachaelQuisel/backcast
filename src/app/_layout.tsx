@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import React, { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -15,6 +15,7 @@ export { ErrorBoundary } from '@/components/error-boundary';
 
 export default function RootLayout() {
   const initialize = useUserStore((s) => s.initialize);
+  const pathname = usePathname();
 
   // Weights used by `Type` in constants/theme.ts. Rendering is not blocked
   // while they load: text shows in the system font for the first frames
@@ -28,9 +29,13 @@ export default function RootLayout() {
     AtkinsonHyperlegibleNext_800ExtraBold,
   });
 
+  // The privacy policy is a public page (App Store reviewers open its URL), so
+  // landing on it directly must not create an anonymous account. Any other
+  // route starts the session; initialize() ignores repeat calls.
+  const isPublicPage = pathname === '/privacy';
   useEffect(() => {
-    initialize();
-  }, [initialize]);
+    if (!isPublicPage) initialize();
+  }, [initialize, isPublicPage]);
 
   return (
     <>

@@ -106,4 +106,6 @@ npx vercel inspect <url> --logs   # build logs for a specific deploy
 
 ## Privacy
 
-Anonymous auth — no email, no PII. Each user gets a UUID tied to their device storage. Wiping app data wipes the account. This is by design for the MVP and intentionally limits long-term portability — see the `Outstanding` section of `session_handoff.md` for the upgrade-path discussion.
+Anonymous auth — no email, no PII. Each user gets a UUID tied to their device storage. Wiping app data only loses the device's key; the profile and logs stay on the server. To actually remove them, users tap **About → Delete my data**, which calls the `delete_my_account()` database function (section 5 of `supabase-schema.sql`). Run that section in the Supabase SQL editor before shipping a build with the button, or deletion will show an error. The public policy lives at `/privacy` (`src/app/privacy.tsx`); the contact email, effective date and minimum age are in `src/constants/legal.ts`.
+
+The anonymous approach is by design for the MVP and intentionally limits long-term portability — see the `Outstanding` section of `session_handoff.md` for the upgrade-path discussion.

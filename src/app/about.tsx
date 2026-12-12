@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useUserStore } from '@/store/user-store';
 
 const SOURCES = [
   {
@@ -41,6 +42,24 @@ const SOURCES = [
 export default function About() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const deleteAccount = useUserStore((s) => s.deleteAccount);
+  const userId = useUserStore((s) => s.userId);
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await deleteAccount();
+    setDeleting(false);
+    if (result.ok) {
+      setConfirming(false);
+      router.replace('/');
+    } else {
+      setDeleteError(result.error);
+    }
+  };
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -156,6 +175,69 @@ export default function About() {
         </View>
 
         <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Your data</Text>
+          <Text style={styles.body}>
+            Backcast stores only what you enter: your age, sex, weight, goals and workout logs,
+            tied to a random account ID with no name or email. No ads, no tracking.
+          </Text>
+          {userId && (
+            <Text style={styles.body}>
+              Your account ID: <Text style={styles.accountId} selectable>{userId}</Text>
+            </Text>
+          )}
+          <Pressable
+            style={styles.sourceRow}
+            onPress={() => router.push('/privacy')}
+            accessibilityRole="link"
+          >
+            <Text style={styles.sourceText}>Privacy policy</Text>
+            <Text style={styles.sourceLink}>→</Text>
+          </Pressable>
+
+          {!confirming ? (
+            <Pressable
+              style={styles.deleteButton}
+              onPress={() => setConfirming(true)}
+              accessibilityRole="button"
+            >
+              <Text style={styles.deleteButtonText}>Delete my data</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.confirmBox} accessibilityLiveRegion="polite">
+              <Text style={styles.confirmTitle}>Delete everything?</Text>
+              <Text style={styles.body}>
+                This permanently deletes your account, your profile, your goals and every workout
+                log. It can't be undone. The app will start over from the beginning.
+              </Text>
+              {deleteError && <Text style={styles.errorText}>{deleteError}</Text>}
+              <View style={styles.confirmRow}>
+                <Pressable
+                  style={[styles.cancelButton, deleting && styles.buttonDisabled]}
+                  onPress={() => {
+                    setConfirming(false);
+                    setDeleteError(null);
+                  }}
+                  disabled={deleting}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.cancelButtonText}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  style={[styles.confirmDeleteButton, deleting && styles.buttonDisabled]}
+                  onPress={handleDelete}
+                  disabled={deleting}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.confirmDeleteText}>
+                    {deleting ? 'Deleting…' : 'Delete everything'}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.section}>
           <Text style={styles.sectionTitle}>The backcasting philosophy</Text>
           <Text style={styles.quote}>
             "What do you want your body to function like the day before you take your last
@@ -249,5 +331,79 @@ const styles = StyleSheet.create({
   sourceLink: {
     fontSize: 14,
     color: '#666',
+  },
+  accountId: {
+    color: '#FFFFFF',
+    fontFamily: 'monospace',
+    fontSize: 13,
+  },
+  deleteButton: {
+    marginTop: 20,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FF6B6B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  deleteButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FF6B6B',
+  },
+  confirmBox: {
+    marginTop: 20,
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FF6B6B',
+    backgroundColor: '#1F1214',
+  },
+  confirmTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    marginBottom: 8,
+  },
+  errorText: {
+    fontSize: 14,
+    color: '#FF8A8A',
+    marginBottom: 10,
+  },
+  confirmRow: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 6,
+  },
+  cancelButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#333',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  confirmDeleteButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: '#D93B3B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmDeleteText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  buttonDisabled: {
+    opacity: 0.5,
   },
 });

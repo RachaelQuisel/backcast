@@ -22,7 +22,7 @@ if (!SUPABASE_ANON_KEY) {
  */
 const isWebBrowser = Platform.OS === 'web' && typeof localStorage !== 'undefined';
 
-const ExpoSecureStoreAdapter = {
+export const authStorage = {
   getItem: async (key: string): Promise<string | null> => {
     if (isWebBrowser) {
       return localStorage.getItem(key);
@@ -53,9 +53,17 @@ const ExpoSecureStoreAdapter = {
   },
 };
 
+/**
+ * Same value supabase-js uses by default (`sb-<project-ref>-auth-token`), made
+ * explicit so code outside the client can clear a session that sign-out left
+ * behind. Changing this value would sign every existing user out.
+ */
+export const AUTH_STORAGE_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
-    storage: ExpoSecureStoreAdapter,
+    storage: authStorage,
+    storageKey: AUTH_STORAGE_KEY,
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

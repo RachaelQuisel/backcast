@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { supabase } from '@/lib/supabase';
+import { AUTH_STORAGE_KEY, authStorage, supabase } from '@/lib/supabase';
 import { ensureSession } from '@/lib/auth';
 import {
   ActivityLevel,
@@ -21,6 +21,13 @@ export interface CustomTarget {
 // Dedupes concurrent initialize() calls (e.g. Strict Mode double-mount)
 // so we don't create two anonymous users on first launch.
 let initPromise: Promise<void> | null = null;
+
+// Bumped when the account is deleted. An initialize() started under an older
+// generation must not write its (now deleted) profile or logs into the store,
+// even if its network responses arrive after the deletion.
+let sessionGeneration = 0;
+
+const DELETE_TIMEOUT_MS = 20_000;
 
 /** Swallow network/unexpected errors on fire-and-forget Supabase calls */
 function catchSync(label: string, promise: PromiseLike<{ error: { message: string } | null }>) {
@@ -126,7 +133,12 @@ interface UserState {
   ) => void;
   addLog: (log: Omit<WorkoutLog, 'id'>) => void;
   completeOnboarding: () => void;
-  reset: () => void;
+  /**
+   * Permanently deletes the account on the server (profile and logs cascade),
+   * signs out, clears local state and starts a fresh anonymous session.
+   * Resolves with an error message instead of throwing, so the UI can show it.
+   */
+  deleteAccount: () => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 export const useUserStore = create<UserState>((set, get) => ({
@@ -147,12 +159,16 @@ export const useUserStore = create<UserState>((set, get) => ({
     if (get().userId && !get().isLoading) return;
     if (initPromise) return initPromise;
 
-    initPromise = (async () => {
+    const generation = sessionGeneration;
+    const isCurrent = () => generation === sessionGeneration;
+
+    let thisInit: Promise<void> | null = null;
+    thisInit = (async () => {
       set({ isLoading: true });
 
       try {
         const userId = await ensureSession();
-        if (!userId) return;
+        if (!userId || !isCurrent()) return;
 
         set({ userId });
 
@@ -162,6 +178,7 @@ export const useUserStore = create<UserState>((set, get) => ({
           .eq('id', userId)
           .maybeSingle();
 
+        if (!isCurrent()) return;
         if (profile) {
           const targetAge = profile.target_age ?? 80;
           const activityLevel =
@@ -195,6 +212,7 @@ export const useUserStore = create<UserState>((set, get) => ({
           .eq('user_id', userId)
           .order('logged_at', { ascending: false });
 
+        if (!isCurrent()) return;
         if (logs) {
           set({
             logs: logs.map((l) => ({
@@ -209,11 +227,14 @@ export const useUserStore = create<UserState>((set, get) => ({
         const message = error instanceof Error ? error.message : 'Unknown error';
         console.error('Initialize failed:', message);
       } finally {
-        set({ isLoading: false });
+        // A superseded run must not end the loading state or clear the
+        // promise of the run that replaced it.
+        if (isCurrent()) set({ isLoading: false });
         // Allow retry after failure; success is guarded by the userId check above.
-        initPromise = null;
+        if (initPromise === thisInit) initPromise = null;
       }
     })();
+    initPromise = thisInit;
 
     return initPromise;
   },
@@ -361,8 +382,68 @@ export const useUserStore = create<UserState>((set, get) => ({
     }
   },
 
-  reset: () => {
+  deleteAccount: async () => {
+    const deletedId = get().userId;
+    if (!deletedId) {
+      return { ok: false, error: 'No account is signed in on this device.' };
+    }
+
+    // A stalled request must not leave the screen on "Deleting…" forever.
+    // Retrying after a timeout is safe: if the first request did delete the
+    // account, the second deletes nothing and succeeds.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DELETE_TIMEOUT_MS);
+    try {
+      const { error } = await supabase.rpc('delete_my_account').abortSignal(controller.signal);
+      if (error) {
+        console.error('Delete account:', error.message);
+        return {
+          ok: false,
+          error: controller.signal.aborted
+            ? 'Deleting took too long. Check your connection and try again.'
+            : 'Your data could not be deleted. Please try again.',
+        };
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      console.error('Delete account (exception):', message);
+      return { ok: false, error: 'Your data could not be deleted. Check your connection and try again.' };
+    } finally {
+      clearTimeout(timer);
+    }
+
+    // The server account is gone. Drop the local session only: a global
+    // sign-out would call the server for a user that no longer exists.
+    // supabase-js keeps the stored session when its logout call fails with
+    // anything other than 401/403/404 (a dropped connection, a 5xx), so clear
+    // the stored session ourselves in that case.
+    let signOutFailed = false;
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) {
+        signOutFailed = true;
+        console.error('Sign out after delete:', error.message);
+      }
+    } catch (err: unknown) {
+      signOutFailed = true;
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      console.error('Sign out after delete (exception):', message);
+    }
+    if (signOutFailed) {
+      try {
+        await authStorage.removeItem(AUTH_STORAGE_KEY);
+        await authStorage.removeItem(`${AUTH_STORAGE_KEY}-code-verifier`);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        console.error('Clear stored session (exception):', message);
+      }
+    }
+
+    // Abandon any initialize() still loading the deleted account's data.
+    sessionGeneration += 1;
+    initPromise = null;
     set({
+      userId: null,
       age: null,
       sex: null,
       weight: null,
@@ -374,26 +455,23 @@ export const useUserStore = create<UserState>((set, get) => ({
       logs: [],
     });
 
-    const userId = get().userId;
-    if (userId) {
-      // Delete logs first, then profile
-      supabase
-        .from('workout_logs')
-        .delete()
-        .eq('user_id', userId)
-        .then(({ error }) => {
-          if (error) console.error('Reset logs:', error.message);
-          return supabase.from('profiles').delete().eq('id', userId);
-        })
-        .then(
-          ({ error }) => {
-            if (error) console.error('Reset profile:', error.message);
-          },
-          (err: unknown) => {
-            const message = err instanceof Error ? err.message : 'Unknown error';
-            console.error('Reset (exception):', message);
-          }
-        );
+    // Start over the same way a first launch does.
+    await get().initialize();
+
+    // Never report success while the device is still tied to the deleted
+    // account, or has no account at all (anonymous sign-in failed).
+    if (!get().userId) {
+      return {
+        ok: false,
+        error: 'Your data was deleted, but the app could not start a new account. Check your connection, then close and reopen the app.',
+      };
     }
+    if (get().userId === deletedId) {
+      return {
+        ok: false,
+        error: 'Your data was deleted, but this device is still signed in to the old account. Close and reopen the app.',
+      };
+    }
+    return { ok: true };
   },
 }));

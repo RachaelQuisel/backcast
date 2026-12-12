@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUserStore } from '@/store/user-store';
 import { ActivityLevel } from '@/constants/exercises';
+import { MIN_USER_AGE } from '@/constants/legal';
 
 export default function Onboarding() {
   const router = useRouter();
@@ -29,9 +30,11 @@ export default function Onboarding() {
 
   const canProceed = () => {
     if (step === 0) return true; // welcome screen
-    if (step === 1) return age !== '' && Number(age) > 0 && Number(age) < 100;
+    // Integer checks matter on web, where the field accepts "18.5"; the
+    // profile columns are integers, so a decimal would fail to save.
+    if (step === 1) return Number.isInteger(Number(age)) && Number(age) >= MIN_USER_AGE && Number(age) < 100;
     if (step === 2) return sex !== null;
-    if (step === 3) return weight !== '' && Number(weight) > 0;
+    if (step === 3) return Number.isInteger(Number(weight)) && Number(weight) > 0;
     if (step === 4) return activityLevel !== null;
     if (step === 5) return Number(targetAge) >= 70 && Number(targetAge) <= 100;
     return false;
@@ -77,12 +80,21 @@ export default function Onboarding() {
             <Text style={styles.heroBodySmall}>
               Based on Peter Attia's Centenarian Decathlon framework.
             </Text>
+            <Text style={styles.heroNote}>
+              Not medical advice. Check with your doctor before starting a new exercise program.
+            </Text>
+            <Pressable onPress={() => router.push('/privacy')} accessibilityRole="link">
+              <Text style={styles.heroLink}>Privacy policy</Text>
+            </Pressable>
           </View>
         )}
 
         {step === 1 && (
           <View style={styles.stepContainer}>
             <Text style={styles.stepTitle}>How old are you?</Text>
+            <Text style={styles.stepSubtitle}>
+              Backcast is built for adults {MIN_USER_AGE} and over.
+            </Text>
             <TextInput
               style={styles.input}
               value={age}
@@ -298,6 +310,23 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     alignSelf: 'center',
     maxWidth: 420,
+  },
+  heroNote: {
+    fontSize: 14,
+    color: '#B0B4BA',
+    lineHeight: 20,
+    marginTop: 16,
+    textAlign: 'center',
+    alignSelf: 'center',
+    maxWidth: 420,
+  },
+  heroLink: {
+    fontSize: 14,
+    color: '#4A9EFF',
+    textDecorationLine: 'underline',
+    marginTop: 12,
+    paddingVertical: 8,
+    textAlign: 'center',
   },
   bodyText: {
     fontSize: 16,
